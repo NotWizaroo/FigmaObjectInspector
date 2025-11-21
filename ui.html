@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Figma Object Inspector</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        padding: 16px;
+        background-color: #f0f0f0;
+      }
+      
+      .container {
+        max-width: 100%;
+        overflow-y: auto;
+        max-height: 500px;
+      }
+      
+      .node-card {
+        background: white;
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      }
+      
+      .node-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #eee;
+      }
+      
+      .node-type {
+        font-weight: bold;
+        color: #18a0fb;
+      }
+      
+      .node-id {
+        font-size: 0.8em;
+        color: #666;
+        font-family: monospace;
+      }
+      
+      .node-name {
+        font-weight: bold;
+        margin: 4px 0;
+      }
+      
+      .property {
+        margin: 6px 0;
+        display: flex;
+      }
+      
+      .property-key {
+        font-weight: bold;
+        min-width: 180px;
+        color: #333;
+        word-break: break-word;
+      }
+      
+      .property-value {
+        color: #555;
+        flex: 1;
+        word-break: break-word;
+      }
+      
+      .selected-badge {
+        background-color: #18a0fb;
+        color: white;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 0.8em;
+      }
+      
+      .not-selected-badge {
+        background-color: #ddd;
+        color: #666;
+        padding: 2px 6px;
+        border-radius: 10px;
+        font-size: 0.8em;
+      }
+      
+      .close-btn {
+        margin-top: 12px;
+        padding: 8px 16px;
+        background-color: #18a0fb;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      
+      .close-btn:hover {
+        background-color: #0d79c2;
+      }
+      
+      .refresh-btn {
+        margin-top: 12px;
+        padding: 8px 16px;
+        background-color: #8991ff;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-right: 8px;
+      }
+      
+      .refresh-btn:hover {
+        background-color: #6a72e5;
+      }
+      
+      .buttons-container {
+        display: flex;
+        justify-content: space-between;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Figma Object Inspector</h1>
+    <p>Inspect all properties of selected objects in Figma</p>
+    
+    <div class="container" id="properties-container">
+      <!-- Properties will be loaded here -->
+    </div>
+    
+    <div class="buttons-container">
+      <div>
+        <button class="refresh-btn" id="refresh-btn">Refresh</button>
+      </div>
+      <div>
+        <button class="close-btn" id="close-btn">Close Plugin</button>
+      </div>
+    </div>
+
+    <script>
+      // Listen for messages from the plugin
+      window.onmessage = (event) => {
+        const { type, data } = event.data.pluginMessage;
+        
+        if (type === 'node-properties') {
+          displayNodeProperties(data);
+        }
+      };
+      
+      // Display node properties in the UI
+      function displayNodeProperties(nodes) {
+        const container = document.getElementById('properties-container');
+        container.innerHTML = '';
+        
+        if (!nodes || nodes.length === 0) {
+          container.innerHTML = '<p>No nodes selected</p>';
+          return;
+        }
+        
+        nodes.forEach(node => {
+          const nodeCard = document.createElement('div');
+          nodeCard.className = 'node-card';
+          
+          // Create header
+          const header = document.createElement('div');
+          header.className = 'node-header';
+          
+          const typeAndName = document.createElement('div');
+          typeAndName.innerHTML = `
+            <div class="node-type">${node.type}</div>
+            <div class="node-name">${node.name || 'No name'}</div>
+          `;
+          
+          const idAndStatus = document.createElement('div');
+          idAndStatus.innerHTML = `
+            <div class="node-id">${node.id}</div>
+            <div class="status-badge">
+              ${node.selected 
+                ? '<span class="selected-badge">Selected</span>' 
+                : '<span class="not-selected-badge">Not Selected</span>'}
+            </div>
+          `;
+          
+          header.appendChild(typeAndName);
+          header.appendChild(idAndStatus);
+          nodeCard.appendChild(header);
+          
+          // Create properties list
+          const properties = Object.entries(node).filter(([key]) => 
+            !['selected', 'description'].includes(key)
+          );
+          
+          properties.forEach(([key, value]) => {
+            const propElement = document.createElement('div');
+            propElement.className = 'property';
+            
+            const keyElement = document.createElement('div');
+            keyElement.className = 'property-key';
+            keyElement.textContent = key;
+            
+            const valueElement = document.createElement('div');
+            valueElement.className = 'property-value';
+            
+            // Format complex values
+            if (typeof value === 'object' && value !== null) {
+              if (Array.isArray(value)) {
+                if (value.length === 0) {
+                  valueElement.textContent = '[] (empty)';
+                } else {
+                  valueElement.textContent = JSON.stringify(value, null, 2);
+                }
+              } else {
+                valueElement.textContent = JSON.stringify(value, null, 2);
+              }
+            } else if (typeof value === 'undefined') {
+              valueElement.textContent = 'undefined';
+            } else {
+              valueElement.textContent = String(value);
+            }
+            
+            propElement.appendChild(keyElement);
+            propElement.appendChild(valueElement);
+            nodeCard.appendChild(propElement);
+          });
+          
+          container.appendChild(nodeCard);
+        });
+      }
+      
+      // Handle button clicks
+      document.getElementById('close-btn').addEventListener('click', () => {
+        parent.postMessage({ pluginMessage: { type: 'close' } }, '*');
+      });
+      
+      document.getElementById('refresh-btn').addEventListener('click', () => {
+        parent.postMessage({ pluginMessage: { type: 'get-node-properties' } }, '*');
+      });
+      
+      // Request initial data
+      parent.postMessage({ pluginMessage: { type: 'get-node-properties' } }, '*');
+    </script>
+  </body>
+</html>
