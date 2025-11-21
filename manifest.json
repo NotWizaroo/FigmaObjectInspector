@@ -1,0 +1,13 @@
+{
+  "name": "Figma Object Inspector",
+  "id": "figma-object-inspector",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "documentAccess": "dynamic-page",
+  "enableProposedApi": false,
+  "networkAccess": {
+    "allowedDomains": ["none"]
+  },
+  "editorType": ["figma"]
+}
