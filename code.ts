@@ -1,37 +1,180 @@
-// This plugin will open a window to prompt the user to enter a number, and
-// it will then create that many rectangles on the screen.
+// Figma Object Inspector - Main Code
 
-// This file holds the main code for plugins. Code in this file has access to
-// the *figma document* via the figma global object.
-// You can access browser APIs in the <script> tag inside "ui.html" which has a
-// full browser environment (See https://www.figma.com/plugin-docs/how-plugins-run).
+figma.showUI(__html__, { width: 800, height: 600 });
 
-// This shows the HTML page in "ui.html".
-figma.showUI(__html__);
-
-// Calls to "parent.postMessage" from within the HTML page will trigger this
-// callback. The callback will be passed the "pluginMessage" property of the
-// posted message.
-figma.ui.onmessage =  (msg: {type: string, count: number}) => {
-  // One way of distinguishing between different types of messages sent from
-  // your HTML page is to use an object with a "type" property like this.
-  if (msg.type === 'create-shapes') {
-    // This plugin creates rectangles on the screen.
-    const numberOfRectangles = msg.count;
-
-    const nodes: SceneNode[] = [];
-    for (let i = 0; i < numberOfRectangles; i++) {
-      const rect = figma.createRectangle();
-      rect.x = i * 150;
-      rect.fills = [{ type: 'SOLID', color: { r: 1, g: 0.5, b: 0 } }];
-      figma.currentPage.appendChild(rect);
-      nodes.push(rect);
-    }
-    figma.currentPage.selection = nodes;
-    figma.viewport.scrollAndZoomIntoView(nodes);
+// Function to collect all node properties
+function collectNodeProperties(node) {
+  const properties = {};
+  
+  // Basic node properties
+  properties.id = node.id;
+  properties.name = node.name;
+  properties.type = node.type;
+  properties.removed = node.removed;
+  
+  // Parent information
+  if (node.parent) {
+    properties.parentId = node.parent.id;
+    properties.parentName = node.parent.name;
+    properties.parentType = node.parent.type;
+  } else {
+    properties.parentId = null;
+    properties.parentName = null;
+    properties.parentType = null;
   }
+  
+  // Plugin data
+  properties.pluginDataKeys = node.getPluginDataKeys();
+  properties.sharedPluginDataKeys = node.getSharedPluginDataKeys ? node.getSharedPluginDataKeys('namespace') : [];
+  
+  // Document node specific properties
+  if (node.type === 'DOCUMENT') {
+    properties.childrenCount = node.children ? node.children.length : 0;
+    properties.documentColorProfile = node.documentColorProfile;
+  }
+  
+  // Page node specific properties
+  if (node.type === 'PAGE') {
+    properties.childrenCount = node.children ? node.children.length : 0;
+    properties.isCurrentPage = node.id === figma.currentPage.id;
+  }
+  
+  // Frame/Group node specific properties
+  if (node.type === 'FRAME' || node.type === 'GROUP') {
+    if (node.children) {
+      properties.childrenCount = node.children.length;
+    }
+    properties.layoutMode = node.layoutMode;
+    properties.clipsContent = node.clipsContent;
+    properties.expanded = node.expanded;
+  }
+  
+  // Component node specific properties
+  if (node.type === 'COMPONENT') {
+    properties.description = node.description;
+    properties.remote = node.remote;
+    if (node.key) {
+      properties.key = node.key;
+    }
+  }
+  
+  // Instance node specific properties
+  if (node.type === 'INSTANCE') {
+    if (node.mainComponent) {
+      properties.mainComponentId = node.mainComponent.id;
+      properties.mainComponentName = node.mainComponent.name;
+    }
+    properties.overrides = node.overrides || [];
+    properties.componentProperties = node.componentProperties || {};
+    properties.scaleFactor = node.scaleFactor;
+    properties.isExposedInstance = node.isExposedInstance;
+  }
+  
+  // Text node specific properties
+  if (node.type === 'TEXT') {
+    properties.characters = node.characters;
+    properties.fontSize = node.fontSize;
+    properties.textAlignHorizontal = node.textAlignHorizontal;
+    properties.textAlignVertical = node.textAlignVertical;
+  }
+  
+  // Geometry node specific properties
+  if ('fills' in node) {
+    properties.fillCount = Array.isArray(node.fills) ? node.fills.length : 0;
+  }
+  if ('strokes' in node) {
+    properties.strokeCount = Array.isArray(node.strokes) ? node.strokes.length : 0;
+  }
+  
+  // Position and size properties
+  if ('x' in node && 'y' in node) {
+    properties.x = node.x;
+    properties.y = node.y;
+  }
+  if ('width' in node && 'height' in node) {
+    properties.width = node.width;
+    properties.height = node.height;
+  }
+  
+  // Visibility and locking
+  if ('visible' in node) {
+    properties.visible = node.visible;
+  }
+  if ('locked' in node) {
+    properties.locked = node.locked;
+  }
+  
+  // Prototype properties
+  if ('reactions' in node) {
+    properties.reactionCount = Array.isArray(node.reactions) ? node.reactions.length : 0;
+  }
+  
+  return properties;
+}
 
-  // Make sure to close the plugin when you're done. Otherwise the plugin will
-  // keep running, which shows the cancel button at the bottom of the screen.
-  figma.closePlugin();
+// Function to get all selected nodes' properties
+function getSelectedNodesProperties() {
+  const nodes = figma.currentPage.selection;
+  const allProperties = [];
+  
+  for (const node of nodes) {
+    const nodeProps = collectNodeProperties(node);
+    allProperties.push(
+      Object.assign({}, nodeProps, {
+        selected: true,
+        description: `Selected ${node.type} node`
+      })
+    );
+  }
+  
+  // Also add the current page properties
+  const currentPageProps = collectNodeProperties(figma.currentPage);
+  allProperties.push(
+    Object.assign({}, currentPageProps, {
+      selected: false,
+      description: 'Current page'
+    })
+  );
+  
+  // Add document properties
+  const documentProps = collectNodeProperties(figma.root);
+  allProperties.push(
+    Object.assign({}, documentProps, {
+      selected: false,
+      description: 'Document root'
+    })
+  );
+  
+  return allProperties;
+}
+
+// Send data to UI when requested
+figma.ui.onmessage = (msg) => {
+  if (msg.type === 'get-node-properties') {
+    const properties = getSelectedNodesProperties();
+    figma.ui.postMessage({
+      type: 'node-properties',
+      data: properties
+    });
+  }
+  
+  if (msg.type === 'close') {
+    figma.closePlugin();
+  }
 };
+
+// Update properties when selection changes
+figma.on('selectionchange', () => {
+  const properties = getSelectedNodesProperties();
+  figma.ui.postMessage({
+    type: 'node-properties',
+    data: properties
+  });
+});
+
+// Initial data send
+const initialProperties = getSelectedNodesProperties();
+figma.ui.postMessage({
+  type: 'node-properties',
+  data: initialProperties
+});
