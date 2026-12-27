@@ -305,6 +305,102 @@
       .node-dot.resolved { color: #7c5cfc; }
       .node-dot.unresolved { color: #ddd; }
 
+      /* ── LIBRARY DIAGNOSTICS ── */
+      .lib-diag-section {
+        margin: 0 -10px -10px;
+        padding: 10px;
+        border-top: 1px solid #ffe4b5;
+        background: #fffbf0;
+        border-radius: 0 0 6px 6px;
+      }
+      .lib-diag-title {
+        font-size: 10px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.5px;
+        color: #b45309; margin-bottom: 8px;
+        display: flex; align-items: center; gap: 6px;
+      }
+      .lib-diag-ok { color: #16a34a; }
+      .lib-diag-broken { color: #dc2626; }
+      .lib-diag-warn { color: #d97706; }
+      .lib-diag-muted { color: #9ca3af; font-style: italic; }
+
+      .status-pill {
+        display: inline-flex; align-items: center; gap: 3px;
+        padding: 1px 6px; border-radius: 10px;
+        font-size: 9px; font-weight: 700; white-space: nowrap;
+      }
+      .status-pill.ok { background: #dcfce7; color: #166534; }
+      .status-pill.broken { background: #fee2e2; color: #991b1b; }
+      .status-pill.remote { background: #dbeafe; color: #1e40af; }
+      .status-pill.local { background: #f3f4f6; color: #6b7280; }
+
+      .diag-block { margin-bottom: 10px; }
+      .diag-block:last-child { margin-bottom: 0; }
+      .diag-block-title {
+        font-size: 10px; font-weight: 700; color: #78350f;
+        text-transform: uppercase; letter-spacing: 0.3px;
+        margin-bottom: 4px;
+        display: flex; align-items: center; gap: 5px;
+      }
+      .diag-block-count {
+        background: #fef3c7; color: #92400e;
+        font-size: 9px; padding: 1px 5px; border-radius: 8px;
+      }
+      .diag-block-count.broken { background: #fee2e2; color: #991b1b; }
+      .diag-block-count.ok { background: #dcfce7; color: #166534; }
+
+      .swap-row {
+        display: flex; align-items: center; gap: 6px;
+        padding: 4px 6px; border-radius: 4px;
+        background: #fff; border: 1px solid #f0e8d0;
+        margin-bottom: 3px; font-size: 11px;
+        flex-wrap: wrap;
+      }
+      .swap-row.broken { border-color: #fca5a5; background: #fff5f5; }
+      .swap-key { font-weight: 600; color: #444; min-width: 100px; flex-shrink: 0; }
+      .swap-val { font-family: monospace; font-size: 10px; color: #666; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .swap-key-chip {
+        font-family: monospace; font-size: 9px;
+        background: #f3f4f6; color: #6b7280;
+        padding: 1px 5px; border-radius: 3px;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        max-width: 160px;
+      }
+
+      .pref-val-row {
+        padding: 2px 6px; font-size: 10px;
+        display: flex; align-items: center; gap: 6px;
+        border-bottom: 1px solid #fef3c7;
+      }
+      .pref-val-row:last-child { border-bottom: none; }
+      .pref-type-chip {
+        font-size: 9px; padding: 1px 4px; border-radius: 3px;
+        font-weight: 700; white-space: nowrap;
+        background: #fef3c7; color: #92400e;
+      }
+      .pref-type-chip.component_set { background: #ede9fe; color: #5b21b6; }
+
+      .nested-inst-table {
+        width: 100%; border-collapse: collapse;
+        font-size: 10px;
+      }
+      .nested-inst-table th {
+        text-align: left; padding: 2px 5px;
+        font-size: 9px; color: #aaa; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.3px;
+        border-bottom: 1px solid #f0e8d0;
+      }
+      .nested-inst-table td {
+        padding: 3px 5px; border-bottom: 1px solid #fdf8f0;
+        vertical-align: middle;
+      }
+      .nested-inst-table tr.broken-row td { background: #fff5f5; }
+      .nested-inst-table tr:hover td { background: rgba(0,0,0,0.02); }
+      .depth-indent { display: inline-block; width: 10px; flex-shrink: 0; }
+      .inst-name { font-weight: 500; color: #333; }
+      .inst-mc-name { font-family: monospace; font-size: 9px; color: #888; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+      .inst-key { font-family: monospace; font-size: 8px; color: #bbb; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+
       /* ── BUTTONS ── */
       .btn {
         padding: 4px 10px; border: none;
@@ -483,7 +579,8 @@
         'componentSetId', 'componentSetName', 'currentVariant',
         'overrides', 'componentProperties',   // raw — replaced by enriched versions
         'isExposedInstance', 'scaleFactor',
-        'description', 'remote', 'key'        // shown in comp section for COMPONENT
+        'description', 'remote', 'key',       // shown in comp section for COMPONENT
+        'instanceSwapResolution', 'swapPreferredValues', 'nestedInstancesScan'
       ]);
 
       // Keys excluded from the generic COMPARE table (handled in special sub-sections)
@@ -846,6 +943,180 @@
         return wrap;
       }
 
+      // ══════════════════════════════════════════
+      // LIBRARY DIAGNOSTICS SECTION
+      // ══════════════════════════════════════════
+      function buildLibraryDiagnosticsSection(node) {
+        if (node.type !== 'INSTANCE') return null;
+
+        const swaps = node.instanceSwapResolution || [];
+        const prefVals = node.swapPreferredValues || [];
+        const nested = node.nestedInstancesScan || [];
+
+        const brokenSwaps = swaps.filter(s => !s.resolved);
+        const brokenNested = nested.filter(n => !n.mainComponentResolved);
+
+        // Only show section if there's something relevant
+        if (swaps.length === 0 && nested.length === 0) return null;
+
+        const sec = document.createElement('div');
+        sec.className = 'lib-diag-section';
+
+        const title = document.createElement('div');
+        title.className = 'lib-diag-title';
+        const hasIssues = brokenSwaps.length > 0 || brokenNested.length > 0;
+        title.innerHTML = `
+          ${hasIssues ? '⚠️' : '✓'} Library Diagnostics
+          ${hasIssues
+            ? `<span class="status-pill broken">${brokenSwaps.length + brokenNested.length} broken</span>`
+            : `<span class="status-pill ok">all resolved</span>`}
+        `;
+        sec.appendChild(title);
+
+        // ── 1. INSTANCE_SWAP properties ──────────────────────────────────
+        if (swaps.length > 0) {
+          const block = document.createElement('div');
+          block.className = 'diag-block';
+
+          const bt = document.createElement('div');
+          bt.className = 'diag-block-title';
+          const brokenCnt = brokenSwaps.length;
+          bt.innerHTML = `Instance Swap Props
+            <span class="diag-block-count ${brokenCnt > 0 ? 'broken' : 'ok'}">${swaps.length}</span>`;
+          block.appendChild(bt);
+
+          swaps.forEach(s => {
+            const row = document.createElement('div');
+            row.className = 'swap-row' + (!s.resolved ? ' broken' : '');
+
+            const resolvedPill = s.resolved
+              ? `<span class="status-pill ok">✓ resolved</span>`
+              : `<span class="status-pill broken">✗ broken — Pick Instance</span>`;
+
+            const remotePill = s.resolved
+              ? (s.componentRemote
+                  ? `<span class="status-pill remote">remote</span>`
+                  : `<span class="status-pill local">local</span>`)
+              : '';
+
+            const valText = s.resolved
+              ? esc(s.componentSetName ? `${s.componentSetName} / ${s.componentName}` : s.componentName)
+              : '<span class="lib-diag-broken">null — component not found in this file</span>';
+
+            row.innerHTML = `
+              <span class="swap-key">${esc(s.key)}</span>
+              <span class="swap-val">${valText}</span>
+              ${resolvedPill}
+              ${remotePill}
+              ${s.componentKey ? `<span class="swap-key-chip" title="${esc(s.componentKey)}">${esc(s.componentKey)}</span>` : ''}
+            `;
+            block.appendChild(row);
+          });
+
+          sec.appendChild(block);
+        }
+
+        // ── 2. preferredValues from main component ────────────────────────
+        if (prefVals.length > 0) {
+          const block = document.createElement('div');
+          block.className = 'diag-block';
+
+          const bt = document.createElement('div');
+          bt.className = 'diag-block-title';
+          bt.innerHTML = `Swap preferredValues (from main component)
+            <span class="diag-block-count">${prefVals.reduce((a, p) => a + p.preferredValues.length, 0)}</span>`;
+          block.appendChild(bt);
+
+          prefVals.forEach(pv => {
+            const propLabel = document.createElement('div');
+            propLabel.style.cssText = 'font-size:10px;font-weight:600;color:#78350f;margin:4px 0 2px;';
+            propLabel.textContent = pv.propKey;
+            block.appendChild(propLabel);
+
+            if (pv.preferredValues.length === 0) {
+              const empty = document.createElement('div');
+              empty.className = 'lib-diag-muted';
+              empty.style.fontSize = '10px';
+              empty.textContent = 'No preferredValues defined — any component can be swapped in';
+              block.appendChild(empty);
+            } else {
+              const pvWrap = document.createElement('div');
+              pvWrap.style.cssText = 'background:#fff;border:1px solid #f0e8d0;border-radius:4px;overflow:hidden;';
+              pv.preferredValues.forEach(p => {
+                const row = document.createElement('div');
+                row.className = 'pref-val-row';
+                row.innerHTML = `
+                  <span class="pref-type-chip ${p.type.toLowerCase()}">${esc(p.type)}</span>
+                  <span style="font-family:monospace;font-size:9px;color:#555;word-break:break-all">${esc(p.key)}</span>
+                `;
+                pvWrap.appendChild(row);
+              });
+              block.appendChild(pvWrap);
+
+              // Explain the implication
+              const note = document.createElement('div');
+              note.style.cssText = 'font-size:9px;color:#92400e;margin-top:3px;line-height:1.4;';
+              note.innerHTML = '💡 Фигма показывает для свопа только компоненты с этими ключами. Если иконки из другой либы — их ключи не совпадут → "Pick Instance".';
+              block.appendChild(note);
+            }
+          });
+
+          sec.appendChild(block);
+        }
+
+        // ── 3. Nested instances scan ──────────────────────────────────────
+        if (nested.length > 0) {
+          const block = document.createElement('div');
+          block.className = 'diag-block';
+
+          const bt = document.createElement('div');
+          bt.className = 'diag-block-title';
+          bt.innerHTML = `Nested Instances
+            <span class="diag-block-count ${brokenNested.length > 0 ? 'broken' : 'ok'}">${nested.length}</span>
+            ${brokenNested.length > 0 ? `<span style="color:#dc2626;font-size:9px;font-weight:400">${brokenNested.length} unresolved</span>` : ''}`;
+          block.appendChild(bt);
+
+          const tbl = document.createElement('table');
+          tbl.className = 'nested-inst-table';
+          tbl.innerHTML = `<thead><tr>
+            <th style="width:30%">Name</th>
+            <th style="width:8%">D</th>
+            <th style="width:14%">Status</th>
+            <th>Main Component</th>
+          </tr></thead>`;
+
+          const tbody = document.createElement('tbody');
+          nested.forEach(n => {
+            const tr = document.createElement('tr');
+            if (!n.mainComponentResolved) tr.className = 'broken-row';
+
+            const indent = '·'.repeat(n.depth - 1);
+            const statusPill = n.mainComponentResolved
+              ? `<span class="status-pill ok">✓</span>`
+              : `<span class="status-pill broken">✗</span>`;
+
+            const mcInfo = n.mainComponentResolved
+              ? `<span class="inst-mc-name">${esc(n.mainComponentSetName ? n.mainComponentSetName + ' / ' + n.mainComponentName : n.mainComponentName)}</span>
+                 ${n.mainComponentKey ? `<span class="inst-key">${esc(n.mainComponentKey)}</span>` : ''}
+                 ${n.mainComponentRemote ? '<span class="status-pill remote" style="font-size:8px">remote</span>' : '<span class="status-pill local" style="font-size:8px">local</span>'}`
+              : `<span class="lib-diag-broken" style="font-size:10px">mainComponent = null → "Pick Instance"</span>`;
+
+            tr.innerHTML = `
+              <td><span style="color:#ccc">${indent}</span><span class="inst-name">${esc(n.name)}</span></td>
+              <td style="color:#bbb;font-size:9px">${n.depth}</td>
+              <td>${statusPill}</td>
+              <td>${mcInfo}</td>
+            `;
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody);
+          block.appendChild(tbl);
+          sec.appendChild(block);
+        }
+
+        return sec;
+      }
+
       function buildComponentSection(node) {
         if (node.type !== 'INSTANCE' && node.type !== 'COMPONENT') return null;
 
@@ -989,6 +1260,10 @@
         // Component section
         const compSec = buildComponentSection(node);
         if (compSec) card.appendChild(compSec);
+
+        // Library diagnostics section (only for INSTANCE)
+        const diagSec = buildLibraryDiagnosticsSection(node);
+        if (diagSec) card.appendChild(diagSec);
 
         return card;
       }
