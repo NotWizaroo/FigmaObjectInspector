@@ -1,17 +1,17 @@
 // Figma Object Inspector - Main Code
 
-figma.showUI(__html__, { width: 860, height: 680 });
+figma.showUI(__html__, { width: 800, height: 600 });
 
 // Function to collect all node properties
 function collectNodeProperties(node) {
   const properties = {};
-
+  
   // Basic node properties
   properties.id = node.id;
   properties.name = node.name;
   properties.type = node.type;
   properties.removed = node.removed;
-
+  
   // Parent information
   if (node.parent) {
     properties.parentId = node.parent.id;
@@ -22,23 +22,23 @@ function collectNodeProperties(node) {
     properties.parentName = null;
     properties.parentType = null;
   }
-
+  
   // Plugin data
   properties.pluginDataKeys = node.getPluginDataKeys();
   properties.sharedPluginDataKeys = node.getSharedPluginDataKeys ? node.getSharedPluginDataKeys('namespace') : [];
-
+  
   // Document node specific properties
   if (node.type === 'DOCUMENT') {
     properties.childrenCount = node.children ? node.children.length : 0;
     properties.documentColorProfile = node.documentColorProfile;
   }
-
+  
   // Page node specific properties
   if (node.type === 'PAGE') {
     properties.childrenCount = node.children ? node.children.length : 0;
     properties.isCurrentPage = node.id === figma.currentPage.id;
   }
-
+  
   // Frame/Group node specific properties
   if (node.type === 'FRAME' || node.type === 'GROUP') {
     if (node.children) {
@@ -48,7 +48,7 @@ function collectNodeProperties(node) {
     properties.clipsContent = node.clipsContent;
     properties.expanded = node.expanded;
   }
-
+  
   // Component node specific properties
   if (node.type === 'COMPONENT') {
     properties.description = node.description;
@@ -56,79 +56,20 @@ function collectNodeProperties(node) {
     if (node.key) {
       properties.key = node.key;
     }
-    // Property definitions
-    try {
-      properties.componentPropertyDefinitions = Object.entries(node.componentPropertyDefinitions || {})
-        .map(([k, def]: [string, any]) => ({
-          key: k.replace(/#\d+$/, ''),
-          type: def.type,
-          defaultValue: def.defaultValue,
-          variantOptions: def.variantOptions || [],
-          preferredValues: def.preferredValues || []
-        }));
-    } catch (_) {
-      properties.componentPropertyDefinitions = [];
-    }
   }
-
+  
   // Instance node specific properties
   if (node.type === 'INSTANCE') {
     if (node.mainComponent) {
       properties.mainComponentId = node.mainComponent.id;
       properties.mainComponentName = node.mainComponent.name;
-
-      // Component set info (for variant components)
-      const parent = node.mainComponent.parent;
-      if (parent && parent.type === 'COMPONENT_SET') {
-        properties.componentSetId = parent.id;
-        properties.componentSetName = parent.name;
-        properties.currentVariant = node.mainComponent.name;
-      }
     }
-
-    // Enriched overrides: resolve node IDs to names/types/parent
-    const rawOverrides = node.overrides || [];
-    properties.overridesEnriched = rawOverrides.map(override => {
-      try {
-        const overrideNode = figma.getNodeById(override.id);
-        return {
-          id: override.id,
-          name: overrideNode ? overrideNode.name : '(not found)',
-          type: overrideNode ? overrideNode.type : 'UNKNOWN',
-          // parentName = immediate container name (for nested overrides context)
-          parentName: (overrideNode && overrideNode.parent && overrideNode.parent.id !== node.id)
-            ? overrideNode.parent.name : null,
-          overriddenFields: override.overriddenFields,
-          resolved: !!overrideNode
-        };
-      } catch (_) {
-        return {
-          id: override.id,
-          name: '(error resolving)',
-          type: 'UNKNOWN',
-          parentName: null,
-          overriddenFields: override.overriddenFields,
-          resolved: false
-        };
-      }
-    });
-
-    // Formatted component properties (strip Figma's internal #N suffixes from keys)
-    try {
-      properties.componentPropertiesFormatted = Object.entries(node.componentProperties || {})
-        .map(([k, v]: [string, any]) => ({
-          key: k.replace(/#\d+$/, ''),
-          value: v.value,
-          type: v.type
-        }));
-    } catch (_) {
-      properties.componentPropertiesFormatted = [];
-    }
-
-    properties.isExposedInstance = node.isExposedInstance;
+    properties.overrides = node.overrides || [];
+    properties.componentProperties = node.componentProperties || {};
     properties.scaleFactor = node.scaleFactor;
+    properties.isExposedInstance = node.isExposedInstance;
   }
-
+  
   // Text node specific properties
   if (node.type === 'TEXT') {
     properties.characters = node.characters;
@@ -136,7 +77,7 @@ function collectNodeProperties(node) {
     properties.textAlignHorizontal = node.textAlignHorizontal;
     properties.textAlignVertical = node.textAlignVertical;
   }
-
+  
   // Geometry node specific properties
   if ('fills' in node) {
     properties.fillCount = Array.isArray(node.fills) ? node.fills.length : 0;
@@ -144,7 +85,7 @@ function collectNodeProperties(node) {
   if ('strokes' in node) {
     properties.strokeCount = Array.isArray(node.strokes) ? node.strokes.length : 0;
   }
-
+  
   // Position and size properties
   if ('x' in node && 'y' in node) {
     properties.x = node.x;
@@ -154,7 +95,7 @@ function collectNodeProperties(node) {
     properties.width = node.width;
     properties.height = node.height;
   }
-
+  
   // Visibility and locking
   if ('visible' in node) {
     properties.visible = node.visible;
@@ -162,12 +103,12 @@ function collectNodeProperties(node) {
   if ('locked' in node) {
     properties.locked = node.locked;
   }
-
+  
   // Prototype properties
   if ('reactions' in node) {
     properties.reactionCount = Array.isArray(node.reactions) ? node.reactions.length : 0;
   }
-
+  
   return properties;
 }
 
@@ -175,7 +116,7 @@ function collectNodeProperties(node) {
 function getSelectedNodesProperties() {
   const nodes = figma.currentPage.selection;
   const allProperties = [];
-
+  
   for (const node of nodes) {
     const nodeProps = collectNodeProperties(node);
     allProperties.push(
@@ -185,7 +126,7 @@ function getSelectedNodesProperties() {
       })
     );
   }
-
+  
   // Also add the current page properties
   const currentPageProps = collectNodeProperties(figma.currentPage);
   allProperties.push(
@@ -194,7 +135,7 @@ function getSelectedNodesProperties() {
       description: 'Current page'
     })
   );
-
+  
   // Add document properties
   const documentProps = collectNodeProperties(figma.root);
   allProperties.push(
@@ -203,7 +144,7 @@ function getSelectedNodesProperties() {
       description: 'Document root'
     })
   );
-
+  
   return allProperties;
 }
 
@@ -216,7 +157,7 @@ figma.ui.onmessage = (msg) => {
       data: properties
     });
   }
-
+  
   if (msg.type === 'close') {
     figma.closePlugin();
   }
