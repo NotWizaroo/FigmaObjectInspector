@@ -18,5 +18,9 @@
     "development"
   ],
   "author": "Your Name",
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.126.0",
+    "typescript": "^6.0.3"
+  }
 }

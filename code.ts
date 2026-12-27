@@ -3,8 +3,8 @@
 figma.showUI(__html__, { width: 860, height: 680 });
 
 // Function to collect all node properties
-function collectNodeProperties(node) {
-  const properties = {};
+function collectNodeProperties(node: BaseNode): Record<string, any> {
+  const properties: Record<string, any> = {};
 
   // Basic node properties
   properties.id = node.id;
@@ -44,8 +44,8 @@ function collectNodeProperties(node) {
     if (node.children) {
       properties.childrenCount = node.children.length;
     }
-    properties.layoutMode = node.layoutMode;
-    properties.clipsContent = node.clipsContent;
+    properties.layoutMode = 'layoutMode' in node ? (node as FrameNode).layoutMode : undefined;
+    properties.clipsContent = 'clipsContent' in node ? (node as FrameNode).clipsContent : undefined;
     properties.expanded = node.expanded;
   }
 
@@ -124,6 +124,73 @@ function collectNodeProperties(node) {
     } catch (_) {
       properties.componentPropertiesFormatted = [];
     }
+
+    // ── Library Diagnostics ──────────────────────────────────────────────────
+
+    // 1. INSTANCE_SWAP property resolution: is the swapped component resolvable?
+    const instanceSwapResolution = [];
+    try {
+      for (const [k, v] of Object.entries(node.componentProperties || {}) as any[]) {
+        if (v.type === 'INSTANCE_SWAP') {
+          const val = v.value; // ComponentNode | null
+          instanceSwapResolution.push({
+            key: k.replace(/#\d+$/, ''),
+            resolved: !!val,
+            componentName: val ? val.name : null,
+            componentKey: val ? val.key : null,
+            componentRemote: val ? val.remote : null,
+            componentSetName: (val && val.parent && val.parent.type === 'COMPONENT_SET') ? val.parent.name : null,
+            componentSetId: (val && val.parent && val.parent.type === 'COMPONENT_SET') ? val.parent.id : null,
+          });
+        }
+      }
+    } catch (_) {}
+    properties.instanceSwapResolution = instanceSwapResolution;
+
+    // 2. preferredValues from main component definitions (what keys the component "expects")
+    const swapPreferredValues = [];
+    if (node.mainComponent) {
+      try {
+        for (const [k, def] of Object.entries(node.mainComponent.componentPropertyDefinitions || {}) as any[]) {
+          if (def.type === 'INSTANCE_SWAP') {
+            swapPreferredValues.push({
+              propKey: k.replace(/#\d+$/, ''),
+              preferredValues: (def.preferredValues || []).map((pv: any) => ({
+                type: pv.type,
+                key: pv.key,
+              }))
+            });
+          }
+        }
+      } catch (_) {}
+    }
+    properties.swapPreferredValues = swapPreferredValues;
+
+    // 3. Nested instance scan: find all INSTANCE descendants and report mainComponent status
+    const nestedInstancesScan = [];
+    const scanNested = (n: any, depth: number) => {
+      if (depth > 5) return; // avoid infinite depth
+      if (!('children' in n) || !n.children) return;
+      for (const child of n.children) {
+        if (child.type === 'INSTANCE') {
+          const mc = child.mainComponent;
+          nestedInstancesScan.push({
+            id: child.id,
+            name: child.name,
+            depth,
+            mainComponentResolved: !!mc,
+            mainComponentId: mc ? mc.id : null,
+            mainComponentName: mc ? mc.name : null,
+            mainComponentRemote: mc ? mc.remote : null,
+            mainComponentKey: mc ? mc.key : null,
+            mainComponentSetName: (mc && mc.parent && mc.parent.type === 'COMPONENT_SET') ? mc.parent.name : null,
+          });
+        }
+        scanNested(child, depth + 1);
+      }
+    };
+    scanNested(node, 1);
+    properties.nestedInstancesScan = nestedInstancesScan;
 
     properties.isExposedInstance = node.isExposedInstance;
     properties.scaleFactor = node.scaleFactor;

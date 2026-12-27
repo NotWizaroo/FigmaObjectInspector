@@ -1,11 +1,16 @@
 {
   "compilerOptions": {
     "target": "es6",
-    "lib": ["es6"],
-    "strict": true,
+    "lib": ["es6", "es2017"],
+    "strict": false,
     "typeRoots": [
       "./node_modules/@types",
       "./node_modules/@figma"
-    ]
-  }
+    ],
+    "paths": {
+      "@figma/plugin-typings": ["./node_modules/@figma/plugin-typings/index.d.ts"]
+    }
+  },
+  "include": ["code.ts"],
+  "files": ["node_modules/@figma/plugin-typings/index.d.ts"]
 }
